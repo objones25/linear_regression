@@ -16,6 +16,7 @@ from validation import DataValidator
 from initializers import WeightInitializer, ZeroInitializer
 from optimizers import Optimizer, SGDOptimizer
 from regularizers import Regularizer, NoRegularization
+from scalers import FeatureScaler, NoScaling
 
 
 class GradientDescentMode(Enum):
@@ -34,6 +35,7 @@ class LinearRegression:
     - Batch, mini-batch, and stochastic gradient descent modes
     - Various weight initialization strategies
     - Regularization methods (L1, L2, Elastic Net)
+    - Optional feature scaling (standardization, min-max normalization)
     - Convergence detection
     - Comprehensive validation
 
@@ -41,6 +43,7 @@ class LinearRegression:
         optimizer: Optimization algorithm (default: SGDOptimizer with lr=0.01)
         initializer: Weight initialization strategy (default: ZeroInitializer)
         regularizer: Regularization method (default: NoRegularization)
+        scaler: Feature scaling strategy (default: NoScaling)
         max_iterations: Maximum training iterations/epochs (default: 1000)
         tolerance: Convergence threshold for cost change (default: 1e-6)
         batch_size: Batch size for mini-batch mode (default: None for batch, 32 for mini-batch)
@@ -56,11 +59,13 @@ class LinearRegression:
         >>> from optimizers import AdamOptimizer
         >>> from regularizers import L2Regularizer
         >>> from initializers import XavierInitializer
+        >>> from scalers import StandardScaler
         >>>
         >>> model = LinearRegression(
         ...     optimizer=AdamOptimizer(learning_rate=0.001),
         ...     initializer=XavierInitializer(),
         ...     regularizer=L2Regularizer(lambda_=0.01),
+        ...     scaler=StandardScaler(),
         ...     mode='mini_batch',
         ...     batch_size=64
         ... )
@@ -74,6 +79,7 @@ class LinearRegression:
         optimizer: Optimizer = None,
         initializer: WeightInitializer = None,
         regularizer: Regularizer = None,
+        scaler: FeatureScaler = None,
         max_iterations: int = 1000,
         tolerance: float = 1e-6,
         batch_size: Optional[int] = None,
@@ -86,6 +92,7 @@ class LinearRegression:
             optimizer: Optimization algorithm instance
             initializer: Weight initialization strategy instance
             regularizer: Regularization method instance
+            scaler: Feature scaling strategy instance
             max_iterations: Maximum training iterations (epochs for mini-batch/stochastic)
             tolerance: Convergence threshold
             batch_size: Batch size for mini-batch gradient descent (None for batch mode)
@@ -95,6 +102,7 @@ class LinearRegression:
         self.optimizer = optimizer or SGDOptimizer(learning_rate=0.01)
         self.initializer = initializer or ZeroInitializer()
         self.regularizer = regularizer or NoRegularization()
+        self.scaler = scaler or NoScaling()
 
         # Training hyperparameters
         self.max_iterations = max_iterations
@@ -126,7 +134,8 @@ class LinearRegression:
         """
         Fit the model to training data.
 
-        Validates input data, initializes weights, and prepares model for training.
+        Validates input data, applies feature scaling if configured,
+        initializes weights, and prepares model for training.
 
         Args:
             X: Training features (n_samples, n_features)
@@ -139,8 +148,14 @@ class LinearRegression:
             TypeError: If X or y cannot be converted to numeric arrays
             ValueError: If data quality or shape validation fails
         """
-        # Validate and store data
-        self.X, self.y = DataValidator.validate_all(X, y)
+        # Validate data
+        X_validated, y_validated = DataValidator.validate_all(X, y)
+
+        # Fit scaler and transform features
+        X_scaled = self.scaler.fit_transform(X_validated)
+
+        # Store scaled data
+        self.X, self.y = X_scaled, y_validated
 
         # Initialize weights
         n_features = self.X.shape[1]
@@ -360,6 +375,8 @@ class LinearRegression:
         """
         Make predictions on new data.
 
+        Applies the same feature scaling that was used during training.
+
         Args:
             X: Feature matrix for prediction (n_samples, n_features)
 
@@ -376,15 +393,18 @@ class LinearRegression:
         # Validate input (dummy y for validation function)
         X_validated, _ = DataValidator.validate_and_convert(X, np.array([0]))
 
-        # Check feature count
+        # Check feature count (before scaling)
         if X_validated.shape[1] != self._coefficients.shape[0]:
             raise ValueError(
                 f"X has {X_validated.shape[1]} features, but model was trained "
                 f"on {self._coefficients.shape[0]} features."
             )
 
+        # Apply the same scaling as training data
+        X_scaled = self.scaler.transform(X_validated)
+
         # Make predictions
-        return self._intercept + self._coefficients @ X_validated.T
+        return self._intercept + self._coefficients @ X_scaled.T
 
     def _get_data_for_computation(
         self,
@@ -395,25 +415,28 @@ class LinearRegression:
         Get data for computation - either provided or stored.
 
         Helper method to support flexible data handling in cost/gradient calculations.
+        Applies feature scaling if using provided data.
 
         Args:
             X: Optional feature matrix
             y: Optional target vector
 
         Returns:
-            Tuple of (X, y) as validated numpy arrays
+            Tuple of (X, y) as validated and scaled numpy arrays
 
         Raises:
             ValueError: If no data available or incomplete data provided
         """
         if X is None and y is None:
-            # Use stored data
+            # Use stored data (already scaled)
             if self.X is None or self.y is None:
                 raise ValueError("No data available. Call fit() first or provide X, y.")
             return self.X, self.y
         elif X is not None and y is not None:
-            # Use provided data (validate but don't store)
-            return DataValidator.validate_and_convert(X, y)
+            # Use provided data (validate and scale)
+            X_validated, y_validated = DataValidator.validate_and_convert(X, y)
+            X_scaled = self.scaler.transform(X_validated)
+            return X_scaled, y_validated
         else:
             raise ValueError("Must provide both X and y, or neither.")
 
@@ -424,6 +447,7 @@ class LinearRegression:
             f"  optimizer={self.optimizer},\n"
             f"  initializer={self.initializer},\n"
             f"  regularizer={self.regularizer},\n"
+            f"  scaler={self.scaler},\n"
             f"  mode={self.mode.value},\n"
             f"  batch_size={self.batch_size},\n"
             f"  max_iterations={self.max_iterations},\n"
