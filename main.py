@@ -7,6 +7,9 @@ Demonstrates various features including:
 - Different initializers (Zero, Xavier, He)
 - Regularization (L1, L2, Elastic Net)
 - Gradient descent modes (batch, mini-batch, stochastic)
+- Feature scaling (Standard, MinMax)
+- Learning rate scheduling (Time-based, Step, Exponential, Cosine)
+- Gradient clipping for stability
 """
 
 import numpy as np
@@ -16,6 +19,7 @@ from optimizers import SGDOptimizer, MomentumOptimizer, AdamOptimizer
 from initializers import ZeroInitializer, XavierInitializer, HeInitializer
 from regularizers import L2Regularizer, L1Regularizer, ElasticNetRegularizer
 from scalers import StandardScaler, MinMaxScaler
+from schedulers import TimeBasedDecay, StepDecay, ExponentialDecay
 
 
 def example_basic_usage():
@@ -270,6 +274,110 @@ def example_feature_scaling():
     print()
 
 
+def example_lr_scheduling():
+    """Example 9: Learning rate scheduling."""
+    print("=" * 60)
+    print("Example 9: Learning Rate Scheduling")
+    print("=" * 60)
+
+    # Generate data
+    np.random.seed(42)
+    X = np.random.randn(100, 2)
+    y = 2 + 3*X[:, 0] + 1*X[:, 1] + 0.1*np.random.randn(100)
+
+    print("Comparing different learning rate schedules:\n")
+
+    # Constant LR (baseline)
+    print("1. Constant LR:")
+    model_const = LinearRegression(max_iterations=300)
+    model_const.fit(X, y)
+    costs_const = model_const.train(verbose=False)
+    print(f"   Iterations: {len(costs_const)}, Final cost: {costs_const[-1]:.6f}")
+
+    # Time-based decay
+    print("\n2. Time-based Decay:")
+    model_time = LinearRegression(
+        lr_scheduler=TimeBasedDecay(initial_learning_rate=0.1, decay=0.01),
+        max_iterations=300
+    )
+    model_time.fit(X, y)
+    costs_time = model_time.train(verbose=False)
+    print(f"   Iterations: {len(costs_time)}, Final cost: {costs_time[-1]:.6f}")
+
+    # Step decay
+    print("\n3. Step Decay:")
+    model_step = LinearRegression(
+        lr_scheduler=StepDecay(initial_learning_rate=0.1, step_size=100, drop_rate=0.5),
+        max_iterations=300
+    )
+    model_step.fit(X, y)
+    costs_step = model_step.train(verbose=False)
+    print(f"   Iterations: {len(costs_step)}, Final cost: {costs_step[-1]:.6f}")
+
+    # Exponential decay
+    print("\n4. Exponential Decay:")
+    model_exp = LinearRegression(
+        lr_scheduler=ExponentialDecay(initial_learning_rate=0.1, decay=0.01),
+        max_iterations=300
+    )
+    model_exp.fit(X, y)
+    costs_exp = model_exp.train(verbose=False)
+    print(f"   Iterations: {len(costs_exp)}, Final cost: {costs_exp[-1]:.6f}")
+
+    print("\nConclusion: LR scheduling can improve convergence speed and final performance!")
+    print()
+
+
+def example_gradient_clipping():
+    """Example 10: Gradient clipping for stability."""
+    print("=" * 60)
+    print("Example 10: Gradient Clipping")
+    print("=" * 60)
+
+    # Generate data with potential for large gradients
+    np.random.seed(42)
+    X = np.random.randn(80, 2) * 10  # Large scale features
+    y = 50 + 30*X[:, 0] + 20*X[:, 1] + np.random.randn(80)
+
+    print("Training on data with large feature scales:\n")
+
+    # Without clipping
+    print("Without gradient clipping:")
+    model_no_clip = LinearRegression(
+        optimizer=SGDOptimizer(learning_rate=0.001),
+        max_iterations=200
+    )
+    model_no_clip.fit(X, y)
+    costs_no_clip = model_no_clip.train(verbose=False)
+    print(f"   Iterations: {len(costs_no_clip)}, Final cost: {costs_no_clip[-1]:.6f}")
+
+    # With clipping
+    print("\nWith gradient clipping (clip_gradient=5.0):")
+    model_clip = LinearRegression(
+        optimizer=SGDOptimizer(learning_rate=0.001),
+        clip_gradient=5.0,
+        max_iterations=200
+    )
+    model_clip.fit(X, y)
+    costs_clip = model_clip.train(verbose=False)
+    print(f"   Iterations: {len(costs_clip)}, Final cost: {costs_clip[-1]:.6f}")
+
+    # Combined: clipping + scaling
+    print("\nBest: Gradient clipping + Feature scaling:")
+    model_both = LinearRegression(
+        optimizer=SGDOptimizer(learning_rate=0.01),
+        scaler=StandardScaler(),
+        clip_gradient=5.0,
+        max_iterations=200
+    )
+    model_both.fit(X, y)
+    costs_both = model_both.train(verbose=False)
+    print(f"   Iterations: {len(costs_both)}, Final cost: {costs_both[-1]:.6f}")
+
+    print("\nConclusion: Gradient clipping prevents instability, but scaling is often better!")
+    print()
+
+
 def main():
     """Run all examples."""
     print("\n" + "=" * 60)
@@ -285,6 +393,8 @@ def main():
     example_initialization_strategies()
     example_stochastic_gradient_descent()
     example_feature_scaling()
+    example_lr_scheduling()
+    example_gradient_clipping()
 
     # Optional: Plot optimizer comparison
     try:

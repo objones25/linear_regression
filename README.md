@@ -5,11 +5,13 @@ A comprehensive, modular implementation of linear regression using gradient desc
 ## Features
 
 - **Pure NumPy Implementation**: No sklearn dependencies for core algorithm
-- **Modular Architecture**: Pluggable optimizers, initializers, regularizers, and scalers via dependency injection
+- **Modular Architecture**: Pluggable optimizers, initializers, regularizers, scalers, and schedulers via dependency injection
 - **Multiple Optimizers**: SGD, Momentum, and Adam with adaptive learning rates
 - **Gradient Descent Variants**: Batch, mini-batch, and stochastic modes with automatic data shuffling
 - **Regularization Support**: L1 (Lasso), L2 (Ridge), and Elastic Net regularization
 - **Feature Scaling**: Standardization and min-max normalization for improved convergence
+- **Learning Rate Scheduling**: Time-based, Step, Exponential, and Cosine annealing schedules
+- **Gradient Clipping**: Prevents exploding gradients for training stability
 - **Smart Weight Initialization**: Zero, Random, Xavier, and He initialization strategies
 - **Comprehensive Validation**: Four-tier validation system (type, quality, shape, mathematical properties)
 - **Flexible API**: Method chaining, compute on stored or new data
@@ -94,6 +96,8 @@ LinearRegression(
     initializer=None,            # Default: ZeroInitializer()
     regularizer=None,            # Default: NoRegularization()
     scaler=None,                 # Default: NoScaling()
+    lr_scheduler=None,           # Default: ConstantLR (no decay)
+    clip_gradient=None,          # Default: None (no clipping)
     max_iterations=1000,         # Maximum epochs/iterations
     tolerance=1e-6,              # Convergence threshold
     batch_size=None,             # Batch size (None for batch mode, 32 for mini-batch)
@@ -107,6 +111,8 @@ LinearRegression(
 - `initializer` (WeightInitializer): Weight initialization strategy (ZeroInitializer, RandomInitializer, XavierInitializer, HeInitializer)
 - `regularizer` (Regularizer): Regularization method (NoRegularization, L1Regularizer, L2Regularizer, ElasticNetRegularizer)
 - `scaler` (FeatureScaler): Feature scaling strategy (NoScaling, StandardScaler, MinMaxScaler)
+- `lr_scheduler` (LearningRateScheduler): Learning rate schedule (ConstantLR, TimeBasedDecay, StepDecay, ExponentialDecay, CosineAnnealingLR)
+- `clip_gradient` (float, optional): Maximum gradient norm for clipping (None for no clipping)
 - `max_iterations` (int): Maximum training iterations (for batch) or epochs (for mini-batch/stochastic)
 - `tolerance` (float): Convergence threshold for early stopping
 - `batch_size` (int, optional): Batch size for mini-batch gradient descent
@@ -176,7 +182,7 @@ The implementation includes comprehensive validation:
 
 ## Example Usage
 
-Run `main.py` to see 7 comprehensive examples demonstrating all features:
+Run `main.py` to see 10 comprehensive examples demonstrating all features:
 
 ```bash
 python main.py
@@ -192,6 +198,8 @@ python main.py
 6. **Initialization Strategies** - Comparing Zero, Xavier, and He initialization
 7. **Stochastic Gradient Descent** - Single sample updates (batch_size=1)
 8. **Feature Scaling** - Demonstrating StandardScaler and MinMaxScaler on poorly scaled data
+9. **Learning Rate Scheduling** - Comparing Constant, Time-based, Step, and Exponential decay
+10. **Gradient Clipping** - Comparing training with and without gradient clipping on large-scale features
 
 The script also generates comparison plots showing convergence curves.
 
@@ -214,6 +222,9 @@ python test_validation.py
 
 # Test feature scaling
 python test_feature_scaling.py
+
+# Test LR scheduling and gradient clipping
+python test_lr_scheduling_and_clipping.py
 ```
 
 ## Modular Components
@@ -252,6 +263,16 @@ Feature scaling strategies for improved convergence.
 - **StandardScaler()**: Standardization (zero mean, unit variance)
 - **MinMaxScaler(feature_range=(0, 1))**: Scale features to a specified range
 
+### Schedulers (`schedulers.py`)
+
+Learning rate scheduling strategies for adaptive training.
+
+- **ConstantLR(initial_learning_rate)**: Constant learning rate (no decay, default)
+- **TimeBasedDecay(initial_learning_rate, decay=0.01)**: Time-based decay: lr = lr0 / (1 + decay \* iteration)
+- **StepDecay(initial_learning_rate, step_size=100, drop_rate=0.5)**: Step-based decay at fixed intervals
+- **ExponentialDecay(initial_learning_rate, decay=0.01)**: Exponential decay: lr = lr0 _ exp(-decay _ iteration)
+- **CosineAnnealingLR(initial_learning_rate, T_max, eta_min=0.0)**: Cosine annealing with smooth decay
+
 ### Validation (`validation.py`)
 
 Comprehensive data validation through `DataValidator` class with static methods:
@@ -267,20 +288,22 @@ Comprehensive data validation through `DataValidator` class with static methods:
 
 ```
 linear_regression/
-├── linear_regression.py       # Core LinearRegression class with dependency injection
-├── optimizers.py               # Optimizer implementations (SGD, Momentum, Adam)
-├── initializers.py             # Weight initialization strategies
-├── regularizers.py             # Regularization methods (L1, L2, Elastic Net)
-├── scalers.py                  # Feature scaling (Standard, MinMax)
-├── validation.py               # DataValidator with comprehensive checks
-├── main.py                     # Example usage with 8 demonstrations
-├── test_cost_function.py       # Cost calculation tests
-├── test_train_method.py        # Training workflow tests
-├── test_refactored_api.py      # API behavior tests
-├── test_validation.py          # Validation system tests
-├── test_feature_scaling.py     # Feature scaling tests
-├── pyproject.toml              # Project configuration
-└── README.md                   # This file
+├── linear_regression.py                   # Core LinearRegression class with dependency injection
+├── optimizers.py                           # Optimizer implementations (SGD, Momentum, Adam)
+├── initializers.py                         # Weight initialization strategies
+├── regularizers.py                         # Regularization methods (L1, L2, Elastic Net)
+├── scalers.py                              # Feature scaling (Standard, MinMax)
+├── schedulers.py                           # Learning rate scheduling strategies
+├── validation.py                           # DataValidator with comprehensive checks
+├── main.py                                 # Example usage with 10 demonstrations
+├── test_cost_function.py                   # Cost calculation tests
+├── test_train_method.py                    # Training workflow tests
+├── test_refactored_api.py                  # API behavior tests
+├── test_validation.py                      # Validation system tests
+├── test_feature_scaling.py                 # Feature scaling tests
+├── test_lr_scheduling_and_clipping.py      # LR scheduling and gradient clipping tests
+├── pyproject.toml                          # Project configuration
+└── README.md                               # This file
 ```
 
 ## Mathematics
@@ -324,6 +347,8 @@ The following advanced features are already built into this implementation:
 - **Advanced Optimizers** ✓: SGD, Momentum, and Adam with adaptive learning rates
 - **Weight Initialization** ✓: Zero, Random, Xavier, and He initialization strategies
 - **Feature Scaling** ✓: StandardScaler and MinMaxScaler for improved convergence
+- **Learning Rate Scheduling** ✓: Time-based, Step, Exponential, and Cosine annealing schedules
+- **Gradient Clipping** ✓: Clipping by global norm for training stability
 - **Modular Architecture** ✓: Dependency injection for all major components
 
 ### Additional Enhancements to Explore
@@ -332,37 +357,7 @@ Practical improvements you can still add to the core algorithm:
 
 ---
 
-## 1. Learning Rate Schedules
-
-### Time-Based Decay
-
-**What to add:**
-
-```python
-def __init__(self, ..., lr_schedule='constant', lr_decay=0.01):
-    self.lr_schedule = lr_schedule  # 'constant', 'time', 'step', 'exponential'
-    self.lr_decay = lr_decay
-    self.initial_learning_rate = learning_rate
-```
-
-**Key changes:**
-
-- In `train()`: Update learning rate each iteration
-  ```python
-  # Time-based: lr = lr0 / (1 + decay * epoch)
-  # Step: lr = lr0 * drop_rate^floor(epoch / epochs_drop)
-  # Exponential: lr = lr0 * exp(-decay * epoch)
-  ```
-
-**Benefits:**
-
-- Start with large steps, refine with small steps
-- Better convergence to optimum
-- Prevents overshooting near convergence
-
----
-
-## 2. Early Stopping
+## 1. Early Stopping
 
 ### Validation-Based Stopping
 
@@ -388,7 +383,7 @@ def train(self, ..., validation_split=0.2, patience=10):
 
 ---
 
-## 3. Polynomial Features
+## 2. Polynomial Features
 
 ### Automatic Feature Engineering
 
@@ -417,35 +412,7 @@ def _create_polynomial_features(self, X):
 
 ---
 
-## 4. Gradient Clipping
-
-### Prevent Exploding Gradients
-
-**What to add:**
-
-```python
-def __init__(self, ..., clip_gradient=None):
-    self.clip_gradient = clip_gradient  # Max gradient norm
-```
-
-**Key changes:**
-
-- In `update_coefficients()`:
-  ```python
-  grad_norm = np.linalg.norm(gradient)
-  if clip_gradient and grad_norm > clip_gradient:
-      gradient = gradient * (clip_gradient / grad_norm)
-  ```
-
-**Benefits:**
-
-- Training stability
-- Prevents divergence
-- Useful for poorly scaled data
-
----
-
-## 5. Warm Restarts
+## 3. Warm Restarts
 
 ### Restart Learning Rate Periodically
 
@@ -474,19 +441,14 @@ def __init__(self, ..., restart_period=100, restart_mult=2):
 
 The following enhancements are recommended in order of implementation difficulty:
 
-**Beginner:**
-
-1. Learning rate decay schedules
-
 **Intermediate:**
 
-2. Early stopping with validation split
-3. Polynomial features for non-linear modeling
+1. Early stopping with validation split
+2. Polynomial features for non-linear modeling
 
 **Advanced:**
 
-4. Gradient clipping for stability
-5. Warm restarts for better optimization
+3. Warm restarts for better optimization
 
 ---
 

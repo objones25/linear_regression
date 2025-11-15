@@ -5,6 +5,8 @@ A modular implementation featuring:
 - Pluggable optimizers (SGD, Momentum, Adam)
 - Configurable weight initialization strategies
 - Regularization support (L1, L2, Elastic Net)
+- Learning rate scheduling (Time-based, Step, Exponential, Cosine)
+- Gradient clipping for training stability
 - Comprehensive input validation
 """
 
@@ -17,6 +19,7 @@ from initializers import WeightInitializer, ZeroInitializer
 from optimizers import Optimizer, SGDOptimizer
 from regularizers import Regularizer, NoRegularization
 from scalers import FeatureScaler, NoScaling
+from schedulers import LearningRateScheduler, ConstantLR
 
 
 class GradientDescentMode(Enum):
@@ -36,6 +39,8 @@ class LinearRegression:
     - Various weight initialization strategies
     - Regularization methods (L1, L2, Elastic Net)
     - Optional feature scaling (standardization, min-max normalization)
+    - Learning rate scheduling (time-based, step, exponential, cosine)
+    - Gradient clipping for stability
     - Convergence detection
     - Comprehensive validation
 
@@ -44,6 +49,8 @@ class LinearRegression:
         initializer: Weight initialization strategy (default: ZeroInitializer)
         regularizer: Regularization method (default: NoRegularization)
         scaler: Feature scaling strategy (default: NoScaling)
+        lr_scheduler: Learning rate scheduler (default: ConstantLR)
+        clip_gradient: Maximum gradient norm (default: None, no clipping)
         max_iterations: Maximum training iterations/epochs (default: 1000)
         tolerance: Convergence threshold for cost change (default: 1e-6)
         batch_size: Batch size for mini-batch mode (default: None for batch, 32 for mini-batch)
@@ -80,6 +87,8 @@ class LinearRegression:
         initializer: WeightInitializer = None,
         regularizer: Regularizer = None,
         scaler: FeatureScaler = None,
+        lr_scheduler: LearningRateScheduler = None,
+        clip_gradient: Optional[float] = None,
         max_iterations: int = 1000,
         tolerance: float = 1e-6,
         batch_size: Optional[int] = None,
@@ -93,6 +102,8 @@ class LinearRegression:
             initializer: Weight initialization strategy instance
             regularizer: Regularization method instance
             scaler: Feature scaling strategy instance
+            lr_scheduler: Learning rate scheduler instance
+            clip_gradient: Maximum gradient norm (None for no clipping)
             max_iterations: Maximum training iterations (epochs for mini-batch/stochastic)
             tolerance: Convergence threshold
             batch_size: Batch size for mini-batch gradient descent (None for batch mode)
@@ -103,6 +114,15 @@ class LinearRegression:
         self.initializer = initializer or ZeroInitializer()
         self.regularizer = regularizer or NoRegularization()
         self.scaler = scaler or NoScaling()
+
+        # Learning rate scheduling (create with optimizer's initial LR if not provided)
+        if lr_scheduler is None:
+            self.lr_scheduler = ConstantLR(self.optimizer.learning_rate)
+        else:
+            self.lr_scheduler = lr_scheduler
+
+        # Gradient clipping
+        self.clip_gradient = clip_gradient
 
         # Training hyperparameters
         self.max_iterations = max_iterations
@@ -250,7 +270,8 @@ class LinearRegression:
         Update model parameters using the optimizer.
 
         Uses stored training data to compute gradients and update weights
-        according to the selected optimization algorithm.
+        according to the selected optimization algorithm. Applies gradient
+        clipping if configured.
 
         Returns:
             Tuple of (new_intercept, new_coefficients)
@@ -264,6 +285,12 @@ class LinearRegression:
         # Calculate gradients
         grad_intercept, grad_coefficients = self.calculate_gradient()
 
+        # Apply gradient clipping if configured
+        if self.clip_gradient is not None:
+            grad_intercept, grad_coefficients = self._clip_gradients(
+                grad_intercept, grad_coefficients
+            )
+
         # Update using optimizer
         self._coefficients, self._intercept = self.optimizer.update(
             self._coefficients,
@@ -273,6 +300,32 @@ class LinearRegression:
         )
 
         return self._intercept, self._coefficients
+
+    def _clip_gradients(
+        self,
+        grad_intercept: float,
+        grad_coefficients: np.ndarray
+    ) -> tuple[float, np.ndarray]:
+        """
+        Clip gradients by global norm to prevent exploding gradients.
+
+        Args:
+            grad_intercept: Gradient for intercept
+            grad_coefficients: Gradient for coefficients
+
+        Returns:
+            Tuple of clipped (grad_intercept, grad_coefficients)
+        """
+        # Compute global norm of all gradients
+        grad_norm = np.sqrt(grad_intercept ** 2 + np.sum(grad_coefficients ** 2))
+
+        # Clip if norm exceeds threshold
+        if grad_norm > self.clip_gradient:
+            scale = self.clip_gradient / grad_norm
+            grad_intercept = grad_intercept * scale
+            grad_coefficients = grad_coefficients * scale
+
+        return grad_intercept, grad_coefficients
 
     def train(self, verbose: bool = False) -> List[float]:
         """
@@ -299,6 +352,10 @@ class LinearRegression:
         if self.mode == GradientDescentMode.BATCH:
             # Batch gradient descent - use all data
             for iteration in range(self.max_iterations):
+                # Update learning rate according to schedule
+                scheduled_lr = self.lr_scheduler.step(iteration)
+                self.optimizer.learning_rate = scheduled_lr
+
                 # Calculate current cost
                 current_cost = self.calculate_cost()
                 costs.append(current_cost)
@@ -315,8 +372,7 @@ class LinearRegression:
 
                 # Print progress
                 if verbose and (iteration + 1) % 100 == 0:
-                    lr = self.optimizer.get_learning_rate()
-                    print(f"Iteration {iteration + 1}: Cost = {current_cost:.6f}, LR = {lr:.6f}")
+                    print(f"Iteration {iteration + 1}: Cost = {current_cost:.6f}, LR = {scheduled_lr:.6f}")
 
             if verbose and iteration == self.max_iterations - 1:
                 print(f"Reached maximum iterations ({self.max_iterations})")
@@ -326,6 +382,10 @@ class LinearRegression:
             n_samples = self.X.shape[0]
 
             for epoch in range(self.max_iterations):
+                # Update learning rate according to schedule
+                scheduled_lr = self.lr_scheduler.step(epoch)
+                self.optimizer.learning_rate = scheduled_lr
+
                 # Shuffle data at the start of each epoch
                 indices = np.random.permutation(n_samples)
                 X_shuffled = self.X[indices]
@@ -339,6 +399,12 @@ class LinearRegression:
 
                     # Calculate gradient on batch
                     grad_intercept, grad_coefficients = self.calculate_gradient(X_batch, y_batch)
+
+                    # Apply gradient clipping if configured
+                    if self.clip_gradient is not None:
+                        grad_intercept, grad_coefficients = self._clip_gradients(
+                            grad_intercept, grad_coefficients
+                        )
 
                     # Update using optimizer
                     self._coefficients, self._intercept = self.optimizer.update(
@@ -362,9 +428,8 @@ class LinearRegression:
 
                 # Print progress
                 if verbose and (epoch + 1) % 10 == 0:
-                    lr = self.optimizer.get_learning_rate()
                     mode_name = self.mode.value.replace('_', '-')
-                    print(f"Epoch {epoch + 1}: Cost = {current_cost:.6f}, LR = {lr:.6f} (mode: {mode_name})")
+                    print(f"Epoch {epoch + 1}: Cost = {current_cost:.6f}, LR = {scheduled_lr:.6f} (mode: {mode_name})")
 
             if verbose and epoch == self.max_iterations - 1:
                 print(f"Reached maximum epochs ({self.max_iterations})")
@@ -448,6 +513,8 @@ class LinearRegression:
             f"  initializer={self.initializer},\n"
             f"  regularizer={self.regularizer},\n"
             f"  scaler={self.scaler},\n"
+            f"  lr_scheduler={self.lr_scheduler},\n"
+            f"  clip_gradient={self.clip_gradient},\n"
             f"  mode={self.mode.value},\n"
             f"  batch_size={self.batch_size},\n"
             f"  max_iterations={self.max_iterations},\n"
