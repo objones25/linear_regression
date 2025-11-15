@@ -5,10 +5,11 @@ A comprehensive, modular implementation of linear regression using gradient desc
 ## Features
 
 - **Pure NumPy Implementation**: No sklearn dependencies for core algorithm
-- **Modular Architecture**: Pluggable optimizers, initializers, and regularizers via dependency injection
+- **Modular Architecture**: Pluggable optimizers, initializers, regularizers, and scalers via dependency injection
 - **Multiple Optimizers**: SGD, Momentum, and Adam with adaptive learning rates
 - **Gradient Descent Variants**: Batch, mini-batch, and stochastic modes with automatic data shuffling
 - **Regularization Support**: L1 (Lasso), L2 (Ridge), and Elastic Net regularization
+- **Feature Scaling**: Standardization and min-max normalization for improved convergence
 - **Smart Weight Initialization**: Zero, Random, Xavier, and He initialization strategies
 - **Comprehensive Validation**: Four-tier validation system (type, quality, shape, mathematical properties)
 - **Flexible API**: Method chaining, compute on stored or new data
@@ -92,6 +93,7 @@ LinearRegression(
     optimizer=None,              # Default: SGDOptimizer(learning_rate=0.01)
     initializer=None,            # Default: ZeroInitializer()
     regularizer=None,            # Default: NoRegularization()
+    scaler=None,                 # Default: NoScaling()
     max_iterations=1000,         # Maximum epochs/iterations
     tolerance=1e-6,              # Convergence threshold
     batch_size=None,             # Batch size (None for batch mode, 32 for mini-batch)
@@ -104,6 +106,7 @@ LinearRegression(
 - `optimizer` (Optimizer): Optimization algorithm instance (SGDOptimizer, MomentumOptimizer, AdamOptimizer)
 - `initializer` (WeightInitializer): Weight initialization strategy (ZeroInitializer, RandomInitializer, XavierInitializer, HeInitializer)
 - `regularizer` (Regularizer): Regularization method (NoRegularization, L1Regularizer, L2Regularizer, ElasticNetRegularizer)
+- `scaler` (FeatureScaler): Feature scaling strategy (NoScaling, StandardScaler, MinMaxScaler)
 - `max_iterations` (int): Maximum training iterations (for batch) or epochs (for mini-batch/stochastic)
 - `tolerance` (float): Convergence threshold for early stopping
 - `batch_size` (int, optional): Batch size for mini-batch gradient descent
@@ -114,6 +117,7 @@ LinearRegression(
 **`fit(X, y)`**
 
 - Validates and stores training data using comprehensive DataValidator
+- Applies feature scaling if configured (fits scaler and transforms data)
 - Initializes weights using the specified initializer
 - Initializes optimizer state
 - Returns self for method chaining
@@ -130,6 +134,7 @@ LinearRegression(
 
 - Makes predictions on new data
 - Validates input features and checks dimensionality
+- Applies the same feature scaling used during training
 - Returns predictions as 1D array
 
 **`calculate_cost(X=None, y=None)`**
@@ -186,6 +191,7 @@ python main.py
 5. **Regularization Comparison** - None, L2, L1, and Elastic Net on high-dimensional data
 6. **Initialization Strategies** - Comparing Zero, Xavier, and He initialization
 7. **Stochastic Gradient Descent** - Single sample updates (batch_size=1)
+8. **Feature Scaling** - Demonstrating StandardScaler and MinMaxScaler on poorly scaled data
 
 The script also generates comparison plots showing convergence curves.
 
@@ -205,6 +211,9 @@ python test_refactored_api.py
 
 # Test validation system
 python test_validation.py
+
+# Test feature scaling
+python test_feature_scaling.py
 ```
 
 ## Modular Components
@@ -235,6 +244,14 @@ Regularization methods to prevent overfitting.
 - **L2Regularizer(lambda\_=0.01)**: L2/Ridge regularization for weight decay
 - **ElasticNetRegularizer(lambda\_=0.01, l1_ratio=0.5)**: Combination of L1 and L2
 
+### Scalers (`scalers.py`)
+
+Feature scaling strategies for improved convergence.
+
+- **NoScaling()**: No feature scaling (default)
+- **StandardScaler()**: Standardization (zero mean, unit variance)
+- **MinMaxScaler(feature_range=(0, 1))**: Scale features to a specified range
+
 ### Validation (`validation.py`)
 
 Comprehensive data validation through `DataValidator` class with static methods:
@@ -250,18 +267,20 @@ Comprehensive data validation through `DataValidator` class with static methods:
 
 ```
 linear_regression/
-├── linear_regression.py      # Core LinearRegression class with dependency injection
-├── optimizers.py              # Optimizer implementations (SGD, Momentum, Adam)
-├── initializers.py            # Weight initialization strategies
-├── regularizers.py            # Regularization methods (L1, L2, Elastic Net)
-├── validation.py              # DataValidator with comprehensive checks
-├── main.py                    # Example usage with 7 demonstrations
-├── test_cost_function.py      # Cost calculation tests
-├── test_train_method.py       # Training workflow tests
-├── test_refactored_api.py     # API behavior tests
-├── test_validation.py         # Validation system tests
-├── pyproject.toml             # Project configuration
-└── README.md                  # This file
+├── linear_regression.py       # Core LinearRegression class with dependency injection
+├── optimizers.py               # Optimizer implementations (SGD, Momentum, Adam)
+├── initializers.py             # Weight initialization strategies
+├── regularizers.py             # Regularization methods (L1, L2, Elastic Net)
+├── scalers.py                  # Feature scaling (Standard, MinMax)
+├── validation.py               # DataValidator with comprehensive checks
+├── main.py                     # Example usage with 8 demonstrations
+├── test_cost_function.py       # Cost calculation tests
+├── test_train_method.py        # Training workflow tests
+├── test_refactored_api.py      # API behavior tests
+├── test_validation.py          # Validation system tests
+├── test_feature_scaling.py     # Feature scaling tests
+├── pyproject.toml              # Project configuration
+└── README.md                   # This file
 ```
 
 ## Mathematics
@@ -304,6 +323,7 @@ The following advanced features are already built into this implementation:
 - **Regularization** ✓: L1 (Lasso), L2 (Ridge), and Elastic Net with configurable strength
 - **Advanced Optimizers** ✓: SGD, Momentum, and Adam with adaptive learning rates
 - **Weight Initialization** ✓: Zero, Random, Xavier, and He initialization strategies
+- **Feature Scaling** ✓: StandardScaler and MinMaxScaler for improved convergence
 - **Modular Architecture** ✓: Dependency injection for all major components
 
 ### Additional Enhancements to Explore
@@ -342,37 +362,7 @@ def __init__(self, ..., lr_schedule='constant', lr_decay=0.01):
 
 ---
 
-## 2. Feature Scaling (Built-in)
-
-### Automatic Normalization
-
-**What to add:**
-
-```python
-def __init__(self, ..., normalize=True, scaler='standard'):
-    self.normalize = normalize
-    self.scaler = scaler  # 'standard', 'minmax'
-    self.feature_mean_ = None
-    self.feature_std_ = None
-    self.feature_min_ = None
-    self.feature_max_ = None
-```
-
-**Key changes:**
-
-- In `fit()`: Compute and store scaling parameters
-- Scale X before training
-- In `predict()`: Apply same scaling to new data
-
-**Benefits:**
-
-- Faster convergence (features on same scale)
-- Numerically stable
-- Better performance with different feature magnitudes
-
----
-
-## 3. Early Stopping
+## 2. Early Stopping
 
 ### Validation-Based Stopping
 
@@ -398,7 +388,7 @@ def train(self, ..., validation_split=0.2, patience=10):
 
 ---
 
-## 4. Polynomial Features
+## 3. Polynomial Features
 
 ### Automatic Feature Engineering
 
@@ -427,7 +417,7 @@ def _create_polynomial_features(self, X):
 
 ---
 
-## 5. Gradient Clipping
+## 4. Gradient Clipping
 
 ### Prevent Exploding Gradients
 
@@ -455,7 +445,7 @@ def __init__(self, ..., clip_gradient=None):
 
 ---
 
-## 6. Warm Restarts
+## 5. Warm Restarts
 
 ### Restart Learning Rate Periodically
 
@@ -487,17 +477,16 @@ The following enhancements are recommended in order of implementation difficulty
 **Beginner:**
 
 1. Learning rate decay schedules
-2. Feature scaling (normalization/standardization)
 
 **Intermediate:**
 
-3. Early stopping with validation split
-4. Polynomial features for non-linear modeling
+2. Early stopping with validation split
+3. Polynomial features for non-linear modeling
 
 **Advanced:**
 
-5. Gradient clipping for stability
-6. Warm restarts for better optimization
+4. Gradient clipping for stability
+5. Warm restarts for better optimization
 
 ---
 
