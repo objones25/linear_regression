@@ -15,6 +15,7 @@ from linear_regression import LinearRegression
 from optimizers import SGDOptimizer, MomentumOptimizer, AdamOptimizer
 from initializers import ZeroInitializer, XavierInitializer, HeInitializer
 from regularizers import L2Regularizer, L1Regularizer, ElasticNetRegularizer
+from scalers import StandardScaler, MinMaxScaler
 
 
 def example_basic_usage():
@@ -221,6 +222,54 @@ def example_stochastic_gradient_descent():
     print()
 
 
+def example_feature_scaling():
+    """Example 8: Feature scaling with different scales."""
+    print("=" * 60)
+    print("Example 8: Feature Scaling")
+    print("=" * 60)
+
+    # Generate data with features on very different scales
+    np.random.seed(42)
+    X = np.random.randn(100, 2)
+    X[:, 0] = X[:, 0] * 1        # Feature 1: scale ~1
+    X[:, 1] = X[:, 1] * 1000     # Feature 2: scale ~1000
+    y = 2 + 3*X[:, 0] + 0.001*X[:, 1] + 0.1*np.random.randn(100)
+
+    print(f"Feature scales - X[:, 0] range: [{X[:, 0].min():.2f}, {X[:, 0].max():.2f}]")
+    print(f"               - X[:, 1] range: [{X[:, 1].min():.2f}, {X[:, 1].max():.2f}]")
+    print()
+
+    # Without scaling (will likely fail)
+    print("Without scaling:")
+    model_no_scale = LinearRegression(max_iterations=100)
+    model_no_scale.fit(X, y)
+    costs_no_scale = model_no_scale.train(verbose=False)
+    print(f"  Converged in {len(costs_no_scale)} iterations, final cost: {costs_no_scale[-1]:.6f}")
+
+    # With StandardScaler
+    print("\nWith StandardScaler:")
+    model_std = LinearRegression(
+        scaler=StandardScaler(),
+        max_iterations=100
+    )
+    model_std.fit(X, y)
+    costs_std = model_std.train(verbose=False)
+    print(f"  Converged in {len(costs_std)} iterations, final cost: {costs_std[-1]:.6f}")
+
+    # With MinMaxScaler
+    print("\nWith MinMaxScaler:")
+    model_mm = LinearRegression(
+        scaler=MinMaxScaler(feature_range=(0, 1)),
+        max_iterations=100
+    )
+    model_mm.fit(X, y)
+    costs_mm = model_mm.train(verbose=False)
+    print(f"  Converged in {len(costs_mm)} iterations, final cost: {costs_mm[-1]:.6f}")
+
+    print("\nConclusion: Feature scaling dramatically improves training on poorly scaled data!")
+    print()
+
+
 def main():
     """Run all examples."""
     print("\n" + "=" * 60)
@@ -235,6 +284,7 @@ def main():
     example_regularization_comparison()
     example_initialization_strategies()
     example_stochastic_gradient_descent()
+    example_feature_scaling()
 
     # Optional: Plot optimizer comparison
     try:
